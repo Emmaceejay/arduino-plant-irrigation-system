@@ -61,6 +61,14 @@ const int EMPTY_TANK_CM      = 30;    // >= this distance -> reservoir empty
 const int SOIL_RAW_DRY = 620;         // raw at  0% moisture (driest)
 const int SOIL_RAW_WET = 300;         // raw at 100% moisture (wettest)
 
+// Soil-sensor FAULT detection (fail-safe: a bad sensor must never water).
+// A connected, powered capacitive sensor reads inside [FAULT_LOW..FAULT_HIGH]
+// and is stable between samples. A disconnected/partially-connected AOUT
+// floats to an extreme and/or jitters wildly -> treated as FAULT, pump locked.
+const int SOIL_FAULT_LOW  = 150;      // below this -> AOUT shorted/floating low
+const int SOIL_FAULT_HIGH = 800;      // above this -> AOUT open/floating high
+const int SOIL_NOISE_MAX  = 120;      // max sample spread; above -> unstable/loose
+
 // ---------------- Timing (non-blocking) ----------------
 const unsigned long READ_INTERVAL_MS = 2000;    // sample + refresh cadence
 const unsigned long PUMP_RUN_MS      = 5000;    // one watering burst
@@ -84,6 +92,7 @@ unsigned long stateStartMs  = 0;
 // Cached readings (shared by logic, logging and display)
 int         g_soil       = 0;
 int         g_soilPct     = 0;      // soil moisture as 0..100 %
+bool        g_soilFault   = false;  // true => soil reading not trustworthy
 int         g_dist       = -1;      // -1 => invalid/failed read
 const char* g_soilStatus = "?";
 const char* g_pumpStatus = "OFF";
@@ -141,6 +150,9 @@ void loop() {
         if (!tankHasWater()) {
           Serial.println(F("[ALERT] Reservoir empty/sensor fault -> locking pump."));
           enterState(TANK_EMPTY);
+        } else if (g_soilFault) {
+          // FAIL-SAFE: never water on an untrustworthy soil reading.
+          Serial.println(F("[SAFETY] Soil sensor fault -> watering blocked."));
         } else if (g_soil >= SOIL_DRY_THRESHOLD) {
           startWatering();
         }
@@ -157,6 +169,12 @@ void loop() {
           Serial.println(F("[SAFETY] Tank ran low mid-burst -> stopping pump."));
           setPump(false);
           enterState(TANK_EMPTY);
+          break;
+        }
+        if (g_soilFault) {
+          Serial.println(F("[SAFETY] Soil sensor fault mid-burst -> stopping pump."));
+          setPump(false);
+          enterState(COOLDOWN);
           break;
         }
       }
@@ -220,21 +238,42 @@ void startWatering() {
 // Sensors
 // ============================================================
 void sampleSensors() {
-  g_soil = readSoilAveraged();
-  // Map raw -> %, clamped to 0..100. (DRY endpoint is the higher raw value.)
-  g_soilPct = constrain(map(g_soil, SOIL_RAW_DRY, SOIL_RAW_WET, 0, 100), 0, 100);
+  int spread = 0;
+  g_soil = readSoilAveraged(&spread);
+
+  // FAULT if the reading is outside the plausible band, or the samples jitter
+  // too much (a disconnected / partially-connected pin floats and/or is noisy).
+  g_soilFault = (g_soil < SOIL_FAULT_LOW)  ||
+                (g_soil > SOIL_FAULT_HIGH) ||
+                (spread > SOIL_NOISE_MAX);
+
+  if (g_soilFault) {
+    g_soilPct    = 0;
+    g_soilStatus = "FAULT";
+  } else {
+    // Map raw -> %, clamped to 0..100. (DRY endpoint is the higher raw value.)
+    g_soilPct = constrain(map(g_soil, SOIL_RAW_DRY, SOIL_RAW_WET, 0, 100), 0, 100);
+    g_soilStatus = (g_soil >= SOIL_DRY_THRESHOLD) ? "DRY"
+                 : (g_soil <= SOIL_WET_THRESHOLD) ? "WET"
+                                                  : "MID";
+  }
+
   g_dist = readDistanceMedian();
-  g_soilStatus = (g_soil >= SOIL_DRY_THRESHOLD) ? "DRY"
-               : (g_soil <= SOIL_WET_THRESHOLD) ? "WET"
-                                                : "MID";
 }
 
-int readSoilAveraged() {
+// Reads the soil sensor several times; returns the average and reports the
+// sample spread (max-min) via *spread, used to flag an unstable/floating pin.
+int readSoilAveraged(int* spread) {
+  int mn = 1023, mx = 0;
   long sum = 0;
   for (uint8_t i = 0; i < SOIL_SAMPLES; i++) {
-    sum += analogRead(SOIL_PIN);
+    int v = analogRead(SOIL_PIN);
+    sum += v;
+    if (v < mn) mn = v;
+    if (v > mx) mx = v;
     delay(5);
   }
+  *spread = mx - mn;
   return (int)(sum / SOIL_SAMPLES);
 }
 
@@ -318,11 +357,16 @@ void updateOLED() {
   const int bx = 32, by = 39, bw = 46, bh = 6;      // bar box (top-left based)
   display.setCursor(0, 45);
   display.print(F("Soil:"));
-  display.drawFrame(bx, by, bw, bh);                // outline
-  int fillW = (int)((long)(bw - 2) * g_soilPct / 100);
-  if (fillW > 0) display.drawBox(bx + 1, by + 1, fillW, bh - 2);
-  display.setCursor(bx + bw + 4, 45);
-  display.print(g_soilStatus);
+  if (g_soilFault) {
+    display.setCursor(bx, 45);
+    display.print(F("FAULT!"));                     // no bar: reading not trusted
+  } else {
+    display.drawFrame(bx, by, bw, bh);              // outline
+    int fillW = (int)((long)(bw - 2) * g_soilPct / 100);
+    if (fillW > 0) display.drawBox(bx + 1, by + 1, fillW, bh - 2);
+    display.setCursor(bx + bw + 4, 45);
+    display.print(g_soilStatus);
+  }
 
   // ---- Row 2: tank ------------------------------------------------
   display.setCursor(0, 54);
