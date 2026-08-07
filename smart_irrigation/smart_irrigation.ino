@@ -52,7 +52,8 @@ const uint8_t RELAY_OFF = HIGH;
 // Capacitive sensor: HIGHER raw value = DRIER soil. Tune on your own plant.
 const int SOIL_DRY_THRESHOLD = 600;   // >= this  -> DRY  (start watering)
 const int SOIL_WET_THRESHOLD = 450;   // <= this  -> WET  (hysteresis band)
-const int EMPTY_TANK_CM      = 30;    // >= this distance -> reservoir empty
+const int EMPTY_TANK_CM      = 30;    // >= this distance -> reservoir empty (0%)
+const int TANK_FULL_CM       = 5;     // <= this distance -> reservoir full  (100%)
 
 // Percentage mapping endpoints. Calibrate for YOUR sensor:
 //   SOIL_RAW_DRY = raw reading with the probe in dry air / bone-dry soil (-> 0%)
@@ -81,6 +82,11 @@ const int     DIST_MIN_CM  = 2;                 // HC-SR04 min reliable range
 const int     DIST_MAX_CM  = 400;               // HC-SR04 max reliable range
 const uint8_t DIST_SAMPLES = 5;
 const uint8_t SOIL_SAMPLES = 5;
+// Ultrasonic FAULT detection (fail-safe: a bad sensor must never run the pump
+// dry). A disconnected/failed HC-SR04 returns too few valid echoes and/or
+// wildly inconsistent ones -> treated as FAULT (tank assumed empty, pump locked).
+const uint8_t DIST_MIN_VALID  = 3;    // need >= this many valid pings of DIST_SAMPLES
+const int     DIST_SPREAD_MAX = 25;   // cm; valid pings must agree within this
 
 // ---------------- State machine ----------------
 enum SystemState { MONITORING, WATERING, COOLDOWN, TANK_EMPTY };
@@ -93,7 +99,9 @@ unsigned long stateStartMs  = 0;
 int         g_soil       = 0;
 int         g_soilPct     = 0;      // soil moisture as 0..100 %
 bool        g_soilFault   = false;  // true => soil reading not trustworthy
-int         g_dist       = -1;      // -1 => invalid/failed read
+int         g_dist       = -1;      // median distance cm, -1 => invalid/failed read
+int         g_tankPct    = -1;      // tank level 0..100 %, -1 => unknown
+bool        g_tankFault  = false;   // true => ultrasonic reading not trustworthy
 const char* g_soilStatus = "?";
 const char* g_pumpStatus = "OFF";
 
@@ -258,7 +266,20 @@ void sampleSensors() {
                                                   : "MID";
   }
 
-  g_dist = readDistanceMedian();
+  uint8_t distValid = 0;
+  int     distSpread = 0;
+  g_dist = readDistanceMedian(&distValid, &distSpread);
+
+  // Ultrasonic FAULT: too few valid echoes, or echoes that don't agree.
+  // (A disconnected/failed HC-SR04 produces exactly this.)
+  g_tankFault = (distValid < DIST_MIN_VALID) || (distSpread > DIST_SPREAD_MAX);
+  if (g_tankFault) {
+    g_dist    = -1;             // don't trust the median
+    g_tankPct = -1;            // level unknown
+  } else {
+    // Nearer water surface (smaller distance) = fuller tank.
+    g_tankPct = constrain(map(g_dist, EMPTY_TANK_CM, TANK_FULL_CM, 0, 100), 0, 100);
+  }
 }
 
 // Reads the soil sensor several times; returns the average and reports the
@@ -293,7 +314,9 @@ int readDistanceOnce() {
 }
 
 // Median of several pings; ignores invalid reads. Returns -1 if all fail.
-int readDistanceMedian() {
+// Also reports how many pings were valid (*validCount) and the spread of the
+// valid pings (*spread, cm) so the caller can detect a disconnected/noisy sensor.
+int readDistanceMedian(uint8_t* validCount, int* spread) {
   int vals[DIST_SAMPLES];
   uint8_t n = 0;
   for (uint8_t i = 0; i < DIST_SAMPLES; i++) {
@@ -301,7 +324,8 @@ int readDistanceMedian() {
     if (d > 0) vals[n++] = d;
     delay(10);
   }
-  if (n == 0) return -1;
+  *validCount = n;
+  if (n == 0) { *spread = 0; return -1; }
 
   // insertion sort (tiny array)
   for (uint8_t i = 1; i < n; i++) {
@@ -310,13 +334,14 @@ int readDistanceMedian() {
     while (j >= 0 && vals[j] > key) { vals[j + 1] = vals[j]; j--; }
     vals[j + 1] = key;
   }
+  *spread = vals[n - 1] - vals[0];   // max - min (array now sorted)
   return vals[n / 2];
 }
 
 // FAIL-SAFE core rule: a failed read (-1) is treated as "no water",
 // so the pump stays OFF if the ultrasonic sensor disconnects or misreads.
 bool tankHasWater() {
-  if (g_dist < 0) return false;                  // sensor fault => assume empty
+  if (g_tankFault || g_dist < 0) return false;   // sensor fault => assume empty
   return g_dist < EMPTY_TANK_CM;
 }
 
@@ -338,8 +363,8 @@ void logStatus() {
   Serial.print(F("% "));
   Serial.print(g_soilStatus);
   Serial.print(F(")  Tank="));
-  if (g_dist < 0) Serial.print(F("ERR"));
-  else { Serial.print(g_dist); Serial.print(F("cm")); }
+  if (g_tankFault) Serial.print(F("ERR"));
+  else { Serial.print(g_tankPct); Serial.print(F("%(")); Serial.print(g_dist); Serial.print(F("cm)")); }
   Serial.print(F("  Pump="));
   Serial.println(g_pumpStatus);
 }
@@ -371,8 +396,8 @@ void updateOLED() {
   // ---- Row 2: tank ------------------------------------------------
   display.setCursor(0, 54);
   display.print(F("Tank: "));
-  if (g_dist < 0) display.print(F("SENSOR ERR"));
-  else { display.print(g_dist); display.print(F(" cm")); }
+  if (g_tankFault) display.print(F("SENSOR ERR"));
+  else { display.print(g_tankPct); display.print(F("%")); }
 
   // ---- Row 3: pump ------------------------------------------------
   display.setCursor(0, 62);
