@@ -62,9 +62,14 @@ See [`docs/WIRING.md`](docs/WIRING.md) for the full pin map and notes.
 
 1. Install the Arduino IDE (or `arduino-cli`).
 2. Install the required libraries (Library Manager):
-   - **Adafruit GFX Library**
-   - **Adafruit SH110X** (for the 1.3" SH1106 OLED; use **Adafruit SSD1306** instead if you have a 0.96" module)
+   - **U8g2** by oliver (drives the 1.3" SH1106 OLED; handles the panel's
+     vertical/column offset that the Adafruit driver got wrong)
    - (`Wire` ships with the IDE)
+
+   > If the **top of the screen is blank** after uploading, your panel uses a
+   > different offset profile. In `smart_irrigation.ino`, comment the
+   > `U8G2_SH1106_128X64_NONAME_F_HW_I2C` line and uncomment one of the
+   > alternates (`WINSTAR`, then `VCOMH0`) just below it, then re-upload.
 3. Open `smart_irrigation/smart_irrigation.ino`.
 4. Select your board and port, then **Upload**.
 5. Open the Serial Monitor at **9600 baud** to watch the readings.

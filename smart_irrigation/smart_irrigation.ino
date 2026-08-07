@@ -18,18 +18,19 @@
  */
 
 #include <Wire.h>
-#include <Adafruit_GFX.h>
-#include <Adafruit_SH110X.h>
+#include <U8g2lib.h>
 #if defined(__AVR__)
   #include <avr/wdt.h>          // Hardware watchdog (AVR only)
 #endif
 
-// ---------------- OLED ----------------
-#define SCREEN_WIDTH   128
-#define SCREEN_HEIGHT  64
-#define OLED_RESET     -1
-#define SCREEN_ADDRESS 0x3C
-Adafruit_SH1106G display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
+// ---------------- OLED (1.3" I2C, SH1106) ----------------
+// U8g2 carries per-panel vertical/column offset profiles that the Adafruit
+// driver lacks -- the reason the top of the screen was blank before.
+// If the TOP is STILL blank/clipped after uploading, comment the NONAME line
+// and uncomment ONE alternate below, then re-upload (nothing else changes).
+U8G2_SH1106_128X64_NONAME_F_HW_I2C  display(U8G2_R0, U8X8_PIN_NONE);
+// U8G2_SH1106_128X64_WINSTAR_F_HW_I2C display(U8G2_R0, U8X8_PIN_NONE);
+// U8G2_SH1106_128X64_VCOMH0_F_HW_I2C  display(U8G2_R0, U8X8_PIN_NONE);
 
 // ---------------- Pins ----------------
 const uint8_t RELAY_PIN = 2;
@@ -61,7 +62,6 @@ const unsigned long READ_INTERVAL_MS = 2000;    // sample + refresh cadence
 const unsigned long PUMP_RUN_MS      = 5000;    // one watering burst
 const unsigned long COOLDOWN_MS      = 10000;   // rest after a burst
 const unsigned long WATER_POLL_MS    = 500;     // tank re-check rate while pumping
-const unsigned long DISPLAY_REINIT_MS = 300000UL; // 5 min: re-init OLED to clear latched row artifacts
 
 // ---------------- Ultrasonic ----------------
 const unsigned long ECHO_TIMEOUT_US = 30000UL;  // ~5 m ceiling; 0 = timeout
@@ -76,7 +76,6 @@ SystemState state = MONITORING;
 
 unsigned long lastReadMs    = 0;
 unsigned long stateStartMs  = 0;
-unsigned long lastDispInitMs = 0;   // last OLED re-init (artifact flush)
 
 // Cached readings (shared by logic, logging and display)
 int         g_soil       = 0;
@@ -95,18 +94,15 @@ void setup() {
 
   setPump(false);                    // FAIL-SAFE: pump off before anything else
 
-  if (!display.begin(SCREEN_ADDRESS, true)) {
-    Serial.println(F("[ERROR] SH1106 not found. Check wiring/address."));
-    for (;;) { }                     // halt: nothing useful without a screen
-  }
+  display.begin();
+  display.setFont(u8g2_font_6x10_tf);
 
-  display.clearDisplay();
-  display.setTextSize(1);
-  display.setTextColor(SH110X_WHITE);
-  display.setCursor(0, 10);
-  display.println(F("SYSTEM BOOTING..."));
-  display.println(F("Smart Irrigation"));
-  display.display();
+  display.clearBuffer();
+  display.setCursor(0, 20);
+  display.print(F("SYSTEM BOOTING..."));
+  display.setCursor(0, 34);
+  display.print(F("Smart Irrigation"));
+  display.sendBuffer();
   delay(1500);
 
   Serial.println(F("=================================================="));
@@ -127,15 +123,6 @@ void loop() {
 #endif
 
   unsigned long now = millis();
-
-  // Periodically re-initialise the OLED. On these reset-less SH1106 modules
-  // a noisy/loose I2C line can latch a stray row; re-sending the init sequence
-  // clears it. One brief refresh every few minutes is imperceptible.
-  if (now - lastDispInitMs >= DISPLAY_REINIT_MS) {
-    lastDispInitMs = now;
-    display.begin(SCREEN_ADDRESS, true);
-    display.setTextSize(1);
-  }
 
   switch (state) {
 
@@ -315,25 +302,34 @@ void logStatus() {
 }
 
 void updateOLED() {
-  display.clearDisplay();
-  display.setTextSize(1);
-  display.setTextColor(SH110X_WHITE);
+  // U8g2 uses BASELINE y-coordinates for text (y = bottom of the glyphs).
+  display.clearBuffer();
+  display.setFont(u8g2_font_6x10_tf);
 
-  // ================= TEMPORARY GEOMETRY DIAGNOSTIC =================
-  // Draws a full-screen border + y-axis ruler labels so we can see which
-  // pixel rows/columns are actually visible on this panel. Photograph the
-  // screen: note which y-labels and which border edges you can see.
-  // This will be replaced by the real dashboard once geometry is known.
-  display.drawRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, SH110X_WHITE);
+  // ---- Title ------------------------------------------------------
+  display.setCursor(0, 9);
+  display.print(F("SMART IRRIGATION"));
 
-  display.setCursor(3, 0);   display.print(F("y0"));
-  display.setCursor(3, 16);  display.print(F("y16"));
-  display.setCursor(3, 32);  display.print(F("y32"));
-  display.setCursor(3, 48);  display.print(F("y48"));
-  display.setCursor(3, 56);  display.print(F("y56"));
+  // ---- Soil moisture bar:  "Soil:[====   ] DRY" -------------------
+  const int bx = 34, by = 17, bw = 60, bh = 9;      // bar box (top-left based)
+  display.setCursor(0, 25);
+  display.print(F("Soil:"));
+  display.drawFrame(bx, by, bw, bh);                // outline
+  int fillW = (int)((long)(bw - 2) * g_soilPct / 100);
+  if (fillW > 0) display.drawBox(bx + 1, by + 1, fillW, bh - 2);
+  display.setCursor(bx + bw + 4, 25);
+  display.print(g_soilStatus);
 
-  display.setCursor(104, 0);  display.print(F("TR"));   // top-right corner
-  display.setCursor(104, 56); display.print(F("BR"));   // bottom-right corner
+  // ---- Tank -------------------------------------------------------
+  display.setCursor(0, 41);
+  display.print(F("Tank: "));
+  if (g_dist < 0) display.print(F("SENSOR ERR"));
+  else { display.print(g_dist); display.print(F(" cm")); }
 
-  display.display();
+  // ---- Pump -------------------------------------------------------
+  display.setCursor(0, 57);
+  display.print(F("Pump: "));
+  display.print(g_pumpStatus);
+
+  display.sendBuffer();
 }
