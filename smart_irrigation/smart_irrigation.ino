@@ -319,31 +319,21 @@ void updateOLED() {
   display.setTextSize(1);
   display.setTextColor(SH110X_WHITE);
 
-  // Compact 3-row layout kept in the vertical MIDDLE band (y = 12..51),
-  // so the full report stays visible even if the panel clips a few pixel
-  // rows at the top and bottom. Each text row is 8 px tall.
-  const int ROW1 = 12, ROW2 = 28, ROW3 = 44;
+  // ================= TEMPORARY GEOMETRY DIAGNOSTIC =================
+  // Draws a full-screen border + y-axis ruler labels so we can see which
+  // pixel rows/columns are actually visible on this panel. Photograph the
+  // screen: note which y-labels and which border edges you can see.
+  // This will be replaced by the real dashboard once geometry is known.
+  display.drawRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, SH110X_WHITE);
 
-  // ---- Row 1: soil moisture bar  "Soil:[====   ] DRY" -------------
-  const int barX = 34, barW = 62, barH = 8;
-  display.setCursor(0, ROW1);
-  display.print(F("Soil:"));
-  display.drawRect(barX, ROW1, barW, barH, SH110X_WHITE);          // outline
-  int fillW = (int)((long)(barW - 2) * g_soilPct / 100);           // 0..(barW-2)
-  if (fillW > 0) display.fillRect(barX + 1, ROW1 + 1, fillW, barH - 2, SH110X_WHITE);
-  display.setCursor(barX + barW + 4, ROW1);
-  display.print(g_soilStatus);
+  display.setCursor(3, 0);   display.print(F("y0"));
+  display.setCursor(3, 16);  display.print(F("y16"));
+  display.setCursor(3, 32);  display.print(F("y32"));
+  display.setCursor(3, 48);  display.print(F("y48"));
+  display.setCursor(3, 56);  display.print(F("y56"));
 
-  // ---- Row 2: tank ------------------------------------------------
-  display.setCursor(0, ROW2);
-  display.print(F("Tank: "));
-  if (g_dist < 0) display.print(F("SENSOR ERR"));
-  else { display.print(g_dist); display.print(F(" cm")); }
-
-  // ---- Row 3: pump ------------------------------------------------
-  display.setCursor(0, ROW3);
-  display.print(F("Pump: "));
-  display.print(g_pumpStatus);
+  display.setCursor(104, 0);  display.print(F("TR"));   // top-right corner
+  display.setCursor(104, 56); display.print(F("BR"));   // bottom-right corner
 
   display.display();
 }
