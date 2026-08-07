@@ -34,7 +34,7 @@ allowed to run dry.
 | HC-SR04 ultrasonic sensor | Measures water level from the top of the reservoir |
 | 5V relay module | Most cheap modules are **active-low** |
 | 5V water pump | Submersible or inline, sized to your relay/supply |
-| SSD1306 0.96" OLED (I2C) | Address `0x3C` |
+| SH1106 1.3" OLED (I2C) | Address `0x3C` (0.96" SSD1306 also works — see note) |
 | External 5V supply for the pump | Do **not** power the pump from the Arduino 5V pin |
 
 > Power note: drive the pump from a separate 5V supply and share a common ground
@@ -52,7 +52,7 @@ allowed to run dry.
 | Ultrasonic ECHO | D4 |
 | Soil sensor (analog out) | A0 |
 | OLED SDA | A4 (Uno/Nano) |
-| OLED SCL | A5 (Uno/Nano) |
+| OLED SCK / SCL | A5 (Uno/Nano) — 1.3" boards often label this pin `SCK` |
 
 See [`docs/WIRING.md`](docs/WIRING.md) for the full pin map and notes.
 
@@ -63,7 +63,7 @@ See [`docs/WIRING.md`](docs/WIRING.md) for the full pin map and notes.
 1. Install the Arduino IDE (or `arduino-cli`).
 2. Install the required libraries (Library Manager):
    - **Adafruit GFX Library**
-   - **Adafruit SSD1306**
+   - **Adafruit SH110X** (for the 1.3" SH1106 OLED; use **Adafruit SSD1306** instead if you have a 0.96" module)
    - (`Wire` ships with the IDE)
 3. Open `smart_irrigation/smart_irrigation.ino`.
 4. Select your board and port, then **Upload**.

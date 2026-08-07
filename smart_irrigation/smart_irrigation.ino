@@ -4,7 +4,7 @@
  * ============================================================
  *  Sensors : Capacitive soil moisture (A0), HC-SR04 ultrasonic tank level
  *  Actuator: 5V relay -> water pump
- *  Display : SSD1306 128x64 OLED (I2C 0x3C)
+ *  Display : SH1106 1.3" 128x64 OLED (I2C 0x3C)
  *
  *  Design notes:
  *   - Fully NON-BLOCKING (millis() state machine). The pump can be
@@ -19,7 +19,7 @@
 
 #include <Wire.h>
 #include <Adafruit_GFX.h>
-#include <Adafruit_SSD1306.h>
+#include <Adafruit_SH110X.h>
 #if defined(__AVR__)
   #include <avr/wdt.h>          // Hardware watchdog (AVR only)
 #endif
@@ -29,7 +29,7 @@
 #define SCREEN_HEIGHT  64
 #define OLED_RESET     -1
 #define SCREEN_ADDRESS 0x3C
-Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
+Adafruit_SH1106G display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 
 // ---------------- Pins ----------------
 const uint8_t RELAY_PIN = 2;
@@ -85,14 +85,14 @@ void setup() {
 
   setPump(false);                    // FAIL-SAFE: pump off before anything else
 
-  if (!display.begin(SSD1306_SWITCHCAPVCC, SCREEN_ADDRESS)) {
-    Serial.println(F("[ERROR] SSD1306 not found. Check wiring/address."));
+  if (!display.begin(SCREEN_ADDRESS, true)) {
+    Serial.println(F("[ERROR] SH1106 not found. Check wiring/address."));
     for (;;) { }                     // halt: nothing useful without a screen
   }
 
   display.clearDisplay();
   display.setTextSize(1);
-  display.setTextColor(SSD1306_WHITE);
+  display.setTextColor(SH110X_WHITE);
   display.setCursor(0, 10);
   display.println(F("SYSTEM BOOTING..."));
   display.println(F("Smart Irrigation"));
@@ -294,7 +294,7 @@ void logStatus() {
 void updateOLED() {
   display.clearDisplay();
   display.setTextSize(1);
-  display.setTextColor(SSD1306_WHITE);
+  display.setTextColor(SH110X_WHITE);
 
   display.setCursor(0, 0);
   display.println(F("--- SYSTEM STATUS ---"));

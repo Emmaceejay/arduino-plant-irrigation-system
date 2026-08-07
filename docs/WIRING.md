@@ -14,10 +14,16 @@
 | Soil sensor | AOUT | A0 | Analog output |
 | Soil sensor | VCC | 5V (or 3.3V) | Match your sensor's rating |
 | Soil sensor | GND | GND | |
-| OLED SSD1306 | SDA | A4 | I2C data |
-| OLED SSD1306 | SCL | A5 | I2C clock |
-| OLED SSD1306 | VCC | 3.3V/5V | Check your module |
-| OLED SSD1306 | GND | GND | |
+| OLED SH1106 (1.3") | SDA | A4 | I2C data |
+| OLED SH1106 (1.3") | SCK / SCL | A5 | I2C clock (many 1.3" boards silk-print this pin as **SCK** — it is the same as SCL) |
+| OLED SH1106 (1.3") | VCC | 3.3V/5V | Check your module |
+| OLED SH1106 (1.3") | GND | GND | |
+
+> **Display controller:** The common 1.3" I2C OLED (silk: `1.30" IIC`, `GME12864`)
+> uses the **SH1106** controller, *not* the SSD1306 used by 0.96" modules. The
+> sketch uses the `Adafruit_SH110X` library for this reason. Driving an SH1106
+> with SSD1306 code produces scrambled "static" on screen. If you have a genuine
+> 0.96" SSD1306, switch the includes/driver back to `Adafruit_SSD1306`.
 
 ## Pump Power
 
