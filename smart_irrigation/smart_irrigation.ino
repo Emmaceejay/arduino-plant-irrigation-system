@@ -69,6 +69,7 @@ const int SOIL_RAW_WET = 300;         // raw at 100% moisture (wettest)
 const int SOIL_FAULT_LOW  = 150;      // below this -> AOUT shorted/floating low
 const int SOIL_FAULT_HIGH = 800;      // above this -> AOUT open/floating high
 const int SOIL_NOISE_MAX  = 120;      // max sample spread; above -> unstable/loose
+const int SOIL_DISCONNECT = 900;      // pull-up probe: >= this raw -> AOUT floating (unplugged)
 
 // ---------------- Timing (non-blocking) ----------------
 const unsigned long READ_INTERVAL_MS = 2000;    // sample + refresh cadence
@@ -247,11 +248,13 @@ void startWatering() {
 // ============================================================
 void sampleSensors() {
   int spread = 0;
+  bool connected = soilSensorConnected();   // active pull-up probe BEFORE reading
   g_soil = readSoilAveraged(&spread);
 
-  // FAULT if the reading is outside the plausible band, or the samples jitter
-  // too much (a disconnected / partially-connected pin floats and/or is noisy).
-  g_soilFault = (g_soil < SOIL_FAULT_LOW)  ||
+  // FAULT if the pin is floating (sensor unplugged), the reading is outside the
+  // plausible band, or the samples jitter too much (partial/loose connection).
+  g_soilFault = !connected                 ||
+                (g_soil < SOIL_FAULT_LOW)  ||
                 (g_soil > SOIL_FAULT_HIGH) ||
                 (spread > SOIL_NOISE_MAX);
 
@@ -280,6 +283,18 @@ void sampleSensors() {
     // Nearer water surface (smaller distance) = fuller tank.
     g_tankPct = constrain(map(g_dist, EMPTY_TANK_CM, TANK_FULL_CM, 0, 100), 0, 100);
   }
+}
+
+// Detects an unplugged soil sensor. Briefly enables the pin's internal pull-up:
+// a real (powered, driven) sensor output holds its own value, but a floating pin
+// (disconnected AOUT) is dragged up toward VCC. Restores the pin to plain INPUT.
+bool soilSensorConnected() {
+  pinMode(SOIL_PIN, INPUT_PULLUP);
+  delay(5);                                 // let the weak pull-up settle
+  int pulled = analogRead(SOIL_PIN);
+  pinMode(SOIL_PIN, INPUT);                 // back to high-impedance for real reads
+  delay(5);
+  return pulled < SOIL_DISCONNECT;          // dragged high -> nothing connected
 }
 
 // Reads the soil sensor several times; returns the average and reports the
