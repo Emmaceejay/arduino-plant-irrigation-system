@@ -117,12 +117,12 @@ void setup() {
   setPump(false);                    // FAIL-SAFE: pump off before anything else
 
   display.begin();
-  display.setFont(u8g2_font_6x10_tf);
+  display.setFont(u8g2_font_5x8_tf);
 
   display.clearBuffer();
-  display.setCursor(0, 48);            // keep boot text inside the visible band
+  display.setCursor(0, 54);            // boot text in the bottom band, like the readings
   display.print(F("SYSTEM BOOTING..."));
-  display.setCursor(0, 60);
+  display.setCursor(0, 62);
   display.print(F("Smart Irrigation"));
   display.sendBuffer();
   delay(1500);
@@ -387,9 +387,9 @@ void logStatus() {
 void updateOLED() {
   // U8g2 uses BASELINE y-coordinates for text (y = bottom of the glyphs).
   // This panel only displays a lower band, so every row lives at y >= VIS_TOP.
-  // The three baselines (42/52/62) sit inside the confirmed-visible band.
+  // The three baselines (45/54/62) sit inside the confirmed-visible band.
   display.clearBuffer();
-  display.setFont(u8g2_font_6x10_tf);
+  display.setFont(u8g2_font_5x8_tf);
 
   // ---- Row 1: soil moisture bar  "Soil:[===  ] DRY" ---------------
   // Short, thin bar kept well inside the clear zone (x 32..78), with the
