@@ -395,17 +395,16 @@ void updateOLED() {
   // Pump shown as physical state: ON only while actually pumping, else OFF.
   const char* pumpTxt = (state == WATERING) ? "ON" : "OFF";
 
-  // ---- Row 1: soil bar (left) + pump (right) ----------------------
-  const int bx = 27, by = 46, bw = 50, bh = 6;      // bar box (top-left based)
+  // ---- Row 1: soil % (left) + pump (right) ------------------------
+  // Percentage text instead of a bar: a filled bar reads as a "line" striking
+  // through the row, so we use a number here.
   display.setCursor(0, 52);
   display.print(F("Soil:"));
   if (g_soilFault) {
-    display.setCursor(bx, 52);
-    display.print(F("FAULT!"));                     // no bar: reading not trusted
+    display.print(F("FAULT!"));                     // reading not trusted
   } else {
-    display.drawFrame(bx, by, bw, bh);              // outline
-    int fillW = (int)((long)(bw - 2) * g_soilPct / 100);
-    if (fillW > 0) display.drawBox(bx + 1, by + 1, fillW, bh - 2);
+    display.print(g_soilPct);
+    display.print(F("%"));
   }
   display.setCursor(80, 52);                         // pump on the right, same line
   display.print(F("Pump:"));
