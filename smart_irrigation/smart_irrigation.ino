@@ -76,6 +76,7 @@ const unsigned long READ_INTERVAL_MS = 2000;    // sample + refresh cadence
 const unsigned long PUMP_RUN_MS      = 5000;    // one watering burst
 const unsigned long COOLDOWN_MS      = 10000;   // rest after a burst
 const unsigned long WATER_POLL_MS    = 500;     // tank re-check rate while pumping
+const unsigned long DISPLAY_REINIT_MS = 180000UL; // 3 min: re-init OLED to clear a latched streak
 
 // ---------------- Ultrasonic ----------------
 const unsigned long ECHO_TIMEOUT_US = 30000UL;  // ~5 m ceiling; 0 = timeout
@@ -95,6 +96,7 @@ SystemState state = MONITORING;
 
 unsigned long lastReadMs    = 0;
 unsigned long stateStartMs  = 0;
+unsigned long lastDispInitMs = 0;   // last OLED re-init (streak-clear backstop)
 
 // Cached readings (shared by logic, logging and display)
 int         g_soil       = 0;
@@ -145,6 +147,15 @@ void loop() {
 #endif
 
   unsigned long now = millis();
+
+  // Backstop for the display streak: periodically re-run the OLED init to clear
+  // any latched/corrupted row, then redraw immediately to minimise the blank.
+  // (This only masks it -- the real cure is power-supply decoupling on the OLED.)
+  if (now - lastDispInitMs >= DISPLAY_REINIT_MS) {
+    lastDispInitMs = now;
+    display.begin();
+    updateOLED();
+  }
 
   switch (state) {
 
