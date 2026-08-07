@@ -386,38 +386,36 @@ void logStatus() {
 
 void updateOLED() {
   // U8g2 uses BASELINE y-coordinates for text (y = bottom of the glyphs).
-  // This panel only displays a lower band, so every row lives at y >= VIS_TOP.
-  // The three baselines (45/54/62) sit inside the confirmed-visible band.
+  // Two rows in the lower band, moved DOWN to clear the top-edge streak line.
+  //   Row 1 (baseline 52): soil bar (left) + pump ON/OFF (right)
+  //   Row 2 (baseline 62): tank level
   display.clearBuffer();
   display.setFont(u8g2_font_5x8_tf);
 
-  // ---- Row 1: soil moisture bar  "Soil:[===  ] DRY" ---------------
-  // Short, thin bar kept well inside the clear zone (x 32..78), with the
-  // status word beside it. Row nudged down so its top clears the band edge.
-  const int bx = 32, by = 39, bw = 46, bh = 6;      // bar box (top-left based)
-  display.setCursor(0, 45);
+  // Pump shown as physical state: ON only while actually pumping, else OFF.
+  const char* pumpTxt = (state == WATERING) ? "ON" : "OFF";
+
+  // ---- Row 1: soil bar (left) + pump (right) ----------------------
+  const int bx = 27, by = 46, bw = 50, bh = 6;      // bar box (top-left based)
+  display.setCursor(0, 52);
   display.print(F("Soil:"));
   if (g_soilFault) {
-    display.setCursor(bx, 45);
+    display.setCursor(bx, 52);
     display.print(F("FAULT!"));                     // no bar: reading not trusted
   } else {
     display.drawFrame(bx, by, bw, bh);              // outline
     int fillW = (int)((long)(bw - 2) * g_soilPct / 100);
     if (fillW > 0) display.drawBox(bx + 1, by + 1, fillW, bh - 2);
-    display.setCursor(bx + bw + 4, 45);
-    display.print(g_soilStatus);
   }
+  display.setCursor(80, 52);                         // pump on the right, same line
+  display.print(F("Pump:"));
+  display.print(pumpTxt);
 
   // ---- Row 2: tank ------------------------------------------------
-  display.setCursor(0, 54);
+  display.setCursor(0, 62);
   display.print(F("Tank: "));
   if (g_tankFault) display.print(F("SENSOR ERR"));
   else { display.print(g_tankPct); display.print(F("%")); }
-
-  // ---- Row 3: pump ------------------------------------------------
-  display.setCursor(0, 62);
-  display.print(F("Pump: "));
-  display.print(g_pumpStatus);
 
   display.sendBuffer();
 }
