@@ -394,17 +394,17 @@ void updateOLED() {
   // ---- Row 1: soil moisture bar  "Soil:[===  ] DRY" ---------------
   // Short, thin bar kept well inside the clear zone (x 32..78), with the
   // status word beside it. Row nudged down so its top clears the band edge.
-  const int bx = 32, by = 39, bw = 46, bh = 6;      // bar box (top-left based)
-  display.setCursor(0, 45);
+  const int bx = 32, by = 36, bw = 46, bh = 6;      // bar box (top-left based)
+  display.setCursor(0, 42);
   display.print(F("Soil:"));
   if (g_soilFault) {
-    display.setCursor(bx, 45);
+    display.setCursor(bx, 42);
     display.print(F("FAULT!"));                     // no bar: reading not trusted
   } else {
     display.drawFrame(bx, by, bw, bh);              // outline
     int fillW = (int)((long)(bw - 2) * g_soilPct / 100);
     if (fillW > 0) display.drawBox(bx + 1, by + 1, fillW, bh - 2);
-    display.setCursor(bx + bw + 4, 45);
+    display.setCursor(bx + bw + 4, 42);
     display.print(g_soilStatus);
   }
 
