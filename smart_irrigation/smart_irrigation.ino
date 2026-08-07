@@ -407,9 +407,9 @@ void updateOLED() {
   const char* pumpTxt = (state == WATERING) ? "ON" : "OFF";
 
   // ---- Row 1: soil % (left) + pump (right) ------------------------
-  // Percentage text instead of a bar: a filled bar reads as a "line" striking
-  // through the row, so we use a number here.
-  display.setCursor(0, 52);
+  // Moved up a row (baseline 44) so the fixed streak falls in the gap between
+  // this row and the tank row below, instead of on the soil line.
+  display.setCursor(0, 44);
   display.print(F("Soil:"));
   if (g_soilFault) {
     display.print(F("FAULT!"));                     // reading not trusted
@@ -417,7 +417,7 @@ void updateOLED() {
     display.print(g_soilPct);
     display.print(F("%"));
   }
-  display.setCursor(80, 52);                         // pump on the right, same line
+  display.setCursor(80, 44);                         // pump on the right, same line
   display.print(F("Pump:"));
   display.print(pumpTxt);
 
