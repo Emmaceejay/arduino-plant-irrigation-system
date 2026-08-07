@@ -28,9 +28,11 @@
 // driver lacks -- the reason the top of the screen was blank before.
 // If the TOP is STILL blank/clipped after uploading, comment the NONAME line
 // and uncomment ONE alternate below, then re-upload (nothing else changes).
-U8G2_SH1106_128X64_NONAME_F_HW_I2C  display(U8G2_R0, U8X8_PIN_NONE);
-// U8G2_SH1106_128X64_WINSTAR_F_HW_I2C display(U8G2_R0, U8X8_PIN_NONE);
+// U8G2_SH1106_128X64_NONAME_F_HW_I2C  display(U8G2_R0, U8X8_PIN_NONE);
+U8G2_SH1106_128X64_WINSTAR_F_HW_I2C display(U8G2_R0, U8X8_PIN_NONE);
 // U8G2_SH1106_128X64_VCOMH0_F_HW_I2C  display(U8G2_R0, U8X8_PIN_NONE);
+// If the top is STILL clipped with WINSTAR, the panel's visible area is a
+// fixed lower band; tell the maintainer and we compress the layout to fit it.
 
 // ---------------- Pins ----------------
 const uint8_t RELAY_PIN = 2;
