@@ -312,18 +312,20 @@ void updateOLED() {
   display.clearBuffer();
   display.setFont(u8g2_font_6x10_tf);
 
-  // ---- Row 1: soil moisture bar  "Soil:[====   ] DRY" -------------
-  const int bx = 34, by = 34, bw = 60, bh = 8;      // bar box (top-left based)
-  display.setCursor(0, 42);
+  // ---- Row 1: soil moisture bar  "Soil:[===  ] DRY" ---------------
+  // Short, thin bar kept well inside the clear zone (x 32..78), with the
+  // status word beside it. Row nudged down so its top clears the band edge.
+  const int bx = 32, by = 39, bw = 46, bh = 6;      // bar box (top-left based)
+  display.setCursor(0, 45);
   display.print(F("Soil:"));
   display.drawFrame(bx, by, bw, bh);                // outline
   int fillW = (int)((long)(bw - 2) * g_soilPct / 100);
   if (fillW > 0) display.drawBox(bx + 1, by + 1, fillW, bh - 2);
-  display.setCursor(bx + bw + 4, 42);
+  display.setCursor(bx + bw + 4, 45);
   display.print(g_soilStatus);
 
   // ---- Row 2: tank ------------------------------------------------
-  display.setCursor(0, 52);
+  display.setCursor(0, 54);
   display.print(F("Tank: "));
   if (g_dist < 0) display.print(F("SENSOR ERR"));
   else { display.print(g_dist); display.print(F(" cm")); }
