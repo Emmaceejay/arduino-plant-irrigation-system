@@ -49,11 +49,19 @@ const int SOIL_DRY_THRESHOLD = 600;   // >= this  -> DRY  (start watering)
 const int SOIL_WET_THRESHOLD = 450;   // <= this  -> WET  (hysteresis band)
 const int EMPTY_TANK_CM      = 30;    // >= this distance -> reservoir empty
 
+// Percentage mapping endpoints. Calibrate for YOUR sensor:
+//   SOIL_RAW_DRY = raw reading with the probe in dry air / bone-dry soil (-> 0%)
+//   SOIL_RAW_WET = raw reading with the probe in a glass of water     (-> 100%)
+// Read the raw value on the Serial Monitor in each condition and set these.
+const int SOIL_RAW_DRY = 620;         // raw at  0% moisture (driest)
+const int SOIL_RAW_WET = 300;         // raw at 100% moisture (wettest)
+
 // ---------------- Timing (non-blocking) ----------------
 const unsigned long READ_INTERVAL_MS = 2000;    // sample + refresh cadence
 const unsigned long PUMP_RUN_MS      = 5000;    // one watering burst
 const unsigned long COOLDOWN_MS      = 10000;   // rest after a burst
 const unsigned long WATER_POLL_MS    = 500;     // tank re-check rate while pumping
+const unsigned long DISPLAY_REINIT_MS = 300000UL; // 5 min: re-init OLED to clear latched row artifacts
 
 // ---------------- Ultrasonic ----------------
 const unsigned long ECHO_TIMEOUT_US = 30000UL;  // ~5 m ceiling; 0 = timeout
@@ -66,11 +74,13 @@ const uint8_t SOIL_SAMPLES = 5;
 enum SystemState { MONITORING, WATERING, COOLDOWN, TANK_EMPTY };
 SystemState state = MONITORING;
 
-unsigned long lastReadMs   = 0;
-unsigned long stateStartMs = 0;
+unsigned long lastReadMs    = 0;
+unsigned long stateStartMs  = 0;
+unsigned long lastDispInitMs = 0;   // last OLED re-init (artifact flush)
 
 // Cached readings (shared by logic, logging and display)
 int         g_soil       = 0;
+int         g_soilPct     = 0;      // soil moisture as 0..100 %
 int         g_dist       = -1;      // -1 => invalid/failed read
 const char* g_soilStatus = "?";
 const char* g_pumpStatus = "OFF";
@@ -117,6 +127,15 @@ void loop() {
 #endif
 
   unsigned long now = millis();
+
+  // Periodically re-initialise the OLED. On these reset-less SH1106 modules
+  // a noisy/loose I2C line can latch a stray row; re-sending the init sequence
+  // clears it. One brief refresh every few minutes is imperceptible.
+  if (now - lastDispInitMs >= DISPLAY_REINIT_MS) {
+    lastDispInitMs = now;
+    display.begin(SCREEN_ADDRESS, true);
+    display.setTextSize(1);
+  }
 
   switch (state) {
 
@@ -211,6 +230,8 @@ void startWatering() {
 // ============================================================
 void sampleSensors() {
   g_soil = readSoilAveraged();
+  // Map raw -> %, clamped to 0..100. (DRY endpoint is the higher raw value.)
+  g_soilPct = constrain(map(g_soil, SOIL_RAW_DRY, SOIL_RAW_WET, 0, 100), 0, 100);
   g_dist = readDistanceMedian();
   g_soilStatus = (g_soil >= SOIL_DRY_THRESHOLD) ? "DRY"
                : (g_soil <= SOIL_WET_THRESHOLD) ? "WET"
@@ -283,6 +304,8 @@ void logStatus() {
   Serial.print(F("[STATUS] Soil="));
   Serial.print(g_soil);
   Serial.print(F(" ("));
+  Serial.print(g_soilPct);
+  Serial.print(F("% "));
   Serial.print(g_soilStatus);
   Serial.print(F(")  Tank="));
   if (g_dist < 0) Serial.print(F("ERR"));
@@ -294,26 +317,36 @@ void logStatus() {
 void updateOLED() {
   display.clearDisplay();
   display.setTextSize(1);
+
+  // ---- Header bar (filled) ----------------------------------------
+  // A solid bar can't be clipped by the panel's top edge, and it reads
+  // cleaner than a plain-text title on these 1.3" SH1106 modules.
+  display.fillRect(0, 0, SCREEN_WIDTH, 13, SH110X_WHITE);
+  display.setTextColor(SH110X_BLACK);
+  display.setCursor(4, 3);
+  display.print(F("SMART IRRIGATION"));
+
+  // ---- Body: keep rows clear of the top/bottom edges --------------
   display.setTextColor(SH110X_WHITE);
 
-  display.setCursor(0, 0);
-  display.println(F("--- SYSTEM STATUS ---"));
-
-  display.setCursor(0, 16);
-  display.print(F("Soil: "));
-  display.print(g_soil);
-  display.print(F(" ("));
+  // Soil moisture as a proportional bar: "Soil: [====   ] DRY"
+  const int barX = 34, barY = 20, barW = 62, barH = 8;
+  display.setCursor(0, barY);
+  display.print(F("Soil:"));
+  display.drawRect(barX, barY, barW, barH, SH110X_WHITE);          // outline
+  int fillW = (int)((long)(barW - 2) * g_soilPct / 100);           // 0..(barW-2)
+  if (fillW > 0) display.fillRect(barX + 1, barY + 1, fillW, barH - 2, SH110X_WHITE);
+  display.setCursor(barX + barW + 4, barY);
   display.print(g_soilStatus);
-  display.println(F(")"));
 
-  display.setCursor(0, 32);
+  display.setCursor(0, 34);
   display.print(F("Tank: "));
-  if (g_dist < 0) display.println(F("SENSOR ERR"));
-  else { display.print(g_dist); display.println(F(" cm")); }
+  if (g_dist < 0) display.print(F("SENSOR ERR"));
+  else { display.print(g_dist); display.print(F(" cm")); }
 
   display.setCursor(0, 48);
   display.print(F("Pump: "));
-  display.println(g_pumpStatus);
+  display.print(g_pumpStatus);
 
   display.display();
 }
