@@ -28,11 +28,13 @@
 // driver lacks -- the reason the top of the screen was blank before.
 // If the TOP is STILL blank/clipped after uploading, comment the NONAME line
 // and uncomment ONE alternate below, then re-upload (nothing else changes).
-// U8G2_SH1106_128X64_NONAME_F_HW_I2C  display(U8G2_R0, U8X8_PIN_NONE);
-U8G2_SH1106_128X64_WINSTAR_F_HW_I2C display(U8G2_R0, U8X8_PIN_NONE);
-// U8G2_SH1106_128X64_VCOMH0_F_HW_I2C  display(U8G2_R0, U8X8_PIN_NONE);
-// If the top is STILL clipped with WINSTAR, the panel's visible area is a
-// fixed lower band; tell the maintainer and we compress the layout to fit it.
+U8G2_SH1106_128X64_NONAME_F_HW_I2C  display(U8G2_R0, U8X8_PIN_NONE);
+// NOTE: On this particular panel the visible glass only shows a LOWER BAND
+// of the 128x64 framebuffer -- the top ~half is clipped by a fixed hardware
+// offset that no SH1106 profile (NONAME/WINSTAR/VCOMH0) shifts. The whole
+// report is therefore packed into the visible band (see VIS_TOP in updateOLED).
+// If you later get a panel that shows the full screen, raise the text
+// baselines (e.g. 9/25/41/57) to use all 64 rows.
 
 // ---------------- Pins ----------------
 const uint8_t RELAY_PIN = 2;
@@ -100,9 +102,9 @@ void setup() {
   display.setFont(u8g2_font_6x10_tf);
 
   display.clearBuffer();
-  display.setCursor(0, 20);
+  display.setCursor(0, 48);            // keep boot text inside the visible band
   display.print(F("SYSTEM BOOTING..."));
-  display.setCursor(0, 34);
+  display.setCursor(0, 60);
   display.print(F("Smart Irrigation"));
   display.sendBuffer();
   delay(1500);
@@ -305,31 +307,29 @@ void logStatus() {
 
 void updateOLED() {
   // U8g2 uses BASELINE y-coordinates for text (y = bottom of the glyphs).
+  // This panel only displays a lower band, so every row lives at y >= VIS_TOP.
+  // The three baselines (42/52/62) sit inside the confirmed-visible band.
   display.clearBuffer();
   display.setFont(u8g2_font_6x10_tf);
 
-  // ---- Title ------------------------------------------------------
-  display.setCursor(0, 9);
-  display.print(F("SMART IRRIGATION"));
-
-  // ---- Soil moisture bar:  "Soil:[====   ] DRY" -------------------
-  const int bx = 34, by = 17, bw = 60, bh = 9;      // bar box (top-left based)
-  display.setCursor(0, 25);
+  // ---- Row 1: soil moisture bar  "Soil:[====   ] DRY" -------------
+  const int bx = 34, by = 34, bw = 60, bh = 8;      // bar box (top-left based)
+  display.setCursor(0, 42);
   display.print(F("Soil:"));
   display.drawFrame(bx, by, bw, bh);                // outline
   int fillW = (int)((long)(bw - 2) * g_soilPct / 100);
   if (fillW > 0) display.drawBox(bx + 1, by + 1, fillW, bh - 2);
-  display.setCursor(bx + bw + 4, 25);
+  display.setCursor(bx + bw + 4, 42);
   display.print(g_soilStatus);
 
-  // ---- Tank -------------------------------------------------------
-  display.setCursor(0, 41);
+  // ---- Row 2: tank ------------------------------------------------
+  display.setCursor(0, 52);
   display.print(F("Tank: "));
   if (g_dist < 0) display.print(F("SENSOR ERR"));
   else { display.print(g_dist); display.print(F(" cm")); }
 
-  // ---- Pump -------------------------------------------------------
-  display.setCursor(0, 57);
+  // ---- Row 3: pump ------------------------------------------------
+  display.setCursor(0, 62);
   display.print(F("Pump: "));
   display.print(g_pumpStatus);
 
