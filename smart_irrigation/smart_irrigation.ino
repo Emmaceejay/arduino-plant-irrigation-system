@@ -317,34 +317,31 @@ void logStatus() {
 void updateOLED() {
   display.clearDisplay();
   display.setTextSize(1);
-
-  // ---- Header bar (filled) ----------------------------------------
-  // A solid bar can't be clipped by the panel's top edge, and it reads
-  // cleaner than a plain-text title on these 1.3" SH1106 modules.
-  display.fillRect(0, 0, SCREEN_WIDTH, 13, SH110X_WHITE);
-  display.setTextColor(SH110X_BLACK);
-  display.setCursor(4, 3);
-  display.print(F("SMART IRRIGATION"));
-
-  // ---- Body: keep rows clear of the top/bottom edges --------------
   display.setTextColor(SH110X_WHITE);
 
-  // Soil moisture as a proportional bar: "Soil: [====   ] DRY"
-  const int barX = 34, barY = 20, barW = 62, barH = 8;
-  display.setCursor(0, barY);
+  // Compact 3-row layout kept in the vertical MIDDLE band (y = 12..51),
+  // so the full report stays visible even if the panel clips a few pixel
+  // rows at the top and bottom. Each text row is 8 px tall.
+  const int ROW1 = 12, ROW2 = 28, ROW3 = 44;
+
+  // ---- Row 1: soil moisture bar  "Soil:[====   ] DRY" -------------
+  const int barX = 34, barW = 62, barH = 8;
+  display.setCursor(0, ROW1);
   display.print(F("Soil:"));
-  display.drawRect(barX, barY, barW, barH, SH110X_WHITE);          // outline
+  display.drawRect(barX, ROW1, barW, barH, SH110X_WHITE);          // outline
   int fillW = (int)((long)(barW - 2) * g_soilPct / 100);           // 0..(barW-2)
-  if (fillW > 0) display.fillRect(barX + 1, barY + 1, fillW, barH - 2, SH110X_WHITE);
-  display.setCursor(barX + barW + 4, barY);
+  if (fillW > 0) display.fillRect(barX + 1, ROW1 + 1, fillW, barH - 2, SH110X_WHITE);
+  display.setCursor(barX + barW + 4, ROW1);
   display.print(g_soilStatus);
 
-  display.setCursor(0, 34);
+  // ---- Row 2: tank ------------------------------------------------
+  display.setCursor(0, ROW2);
   display.print(F("Tank: "));
   if (g_dist < 0) display.print(F("SENSOR ERR"));
   else { display.print(g_dist); display.print(F(" cm")); }
 
-  display.setCursor(0, 48);
+  // ---- Row 3: pump ------------------------------------------------
+  display.setCursor(0, ROW3);
   display.print(F("Pump: "));
   display.print(g_pumpStatus);
 
